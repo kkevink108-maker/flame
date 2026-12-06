@@ -37,6 +37,7 @@ from paths import DATA_DIR, RESOURCE_DIR
 
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 DEBUG_DIR = os.path.join(DATA_DIR, "debug")
+RESULTS_CSV = os.path.join(DATA_DIR, "results.csv")
 
 DEFAULTS = {
     "setup": "two_pc",           # two_pc: bot on this PC, game + Pico on another PC | one_pc
@@ -66,15 +67,16 @@ DEFAULTS = {
     "stop_after_positive": True,
     "max_resets": 200,           # pause after this many resets per START (also set in the monitor)
     "max_resets_on": True,       # False = no limit (LIMIT ON / NO LIMIT button in the monitor)
-    "line_target": "off",        # cube lines to stop on: off | drop1cp | drop2cp | meso1cp | drop2 | ... (lines.py)
-    "cp_also": True,             # with a line target, also stop on a Combat Power gain
+    "stop_on_cp": True,          # stop on a Combat Power gain
+    "line_target": "off",        # or on cube lines: off | drop1 | drop2 | meso2 | dropmeso2 | ... (lines.py)
+    "lines_need_cp": False,      # the line target only counts together with a CP gain
     "cost_x1": 3_000_000,        # mesos per Reset x1 (for the spent tracker)
     "cost_x3": 9_000_000,        # mesos per Reset x3
     "delay_before_reset_click": 0.5,  # extra wait after the results show, before clicking Reset
     "delay_jitter": 0.2,         # every reset-loop wait varies randomly by +-20%
     "wiggle_every": [5, 15],     # move to a new spot on the Reset button every 5-15 resets
-    "delay_after_reset_click": 0.6,
-    "delay_between_enters": 0.4,
+    "delay_after_reset_click": 0.42,  # Space/click -> first Enter
+    "delay_between_enters": 0.28,
     "delay_after_enters": 1.5,   # time for the new results to appear
     "stable_gap": 0.2,           # two reads this far apart must agree
     "change_timeout": 4.0,       # results must change within this after a reset, else retry
@@ -99,6 +101,14 @@ def load_config():
         for k, olds in OLD_DEFAULTS.items():
             if saved.get(k) in olds:
                 del saved[k]
+        # Settings from older versions
+        if saved.get("line_target") in lines.OLD_TARGETS:         # e.g. "1 DROP + CP+"
+            saved["line_target"], saved["lines_need_cp"] = lines.OLD_TARGETS[saved["line_target"]]
+            saved["stop_on_cp"] = False
+        if "cp_also" in saved:
+            if saved.get("line_target", "off") != "off" and "stop_on_cp" not in saved:
+                saved["stop_on_cp"] = saved["cp_also"]
+            del saved["cp_also"]
         cfg.update(saved)
     return cfg
 
@@ -178,6 +188,22 @@ def same_panels(a, b):
         return False
     return all(p.shape == q.shape and np.sum(p ^ q) <= PANEL_CHANGED * max(1, np.sum(p | q))
                for p, q in zip(a, b))
+
+
+def log_result(det, what, cp, texts, resets):
+    """Append one hit to results.csv (opens in Excel)."""
+    import csv
+    new = not os.path.exists(RESULTS_CSV)
+    try:
+        with open(RESULTS_CSV, "a", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["time", "window", "result", "combat power change", "after lines", "resets"])
+            window = "cube" if getattr(det, "cube", False) else "flame"
+            w.writerow([time.strftime("%Y-%m-%d %H:%M:%S"), window, what, cp,
+                        " | ".join(texts), resets])
+    except OSError as e:            # e.g. the file is open in Excel
+        print(f"Couldn't write {RESULTS_CSV}: {e}")
 
 
 def save_debug(frame, det, tag):
@@ -288,6 +314,7 @@ class Bot:
             n = st.run_resets
         label = lines.TARGETS[target][0]
         msg = f"TARGET {label} - clicked AFTER after {n} resets: " + " | ".join(texts)
+        log_result(det, f"target {label}", fmt_result(results[-1]), texts, n)
         print(msg)
         beep()
         if cfg.get("discord_webhook"):
@@ -465,13 +492,15 @@ class Bot:
                 awaiting = None
 
             with st.lock:
-                target, cp_also = st.line_target, st.cp_also
+                target, stop_cp, need_cp = st.line_target, st.stop_cp, st.lines_need_cp
             if target != "off" and det.cube:
                 if not lines.available():
                     self.stop("Cube line target needs: pip install rapidocr-onnxruntime - paused.")
                     continue
                 texts = lines.read_lines(frame, det)
-                met, count, kinds = lines.check(target, texts, results[-1]["kind"] == "positive")
+                met, count, kinds = lines.check(target, texts)
+                if need_cp and results[-1]["kind"] != "positive":
+                    met = False
                 st.set(lines_seen=" | ".join(texts))
                 if met:
                     self.found_lines(frame, det, target, texts, results)
@@ -479,8 +508,8 @@ class Bot:
                     continue
 
             positives = [i for i, r in enumerate(results) if r["kind"] == "positive"]
-            if target != "off" and det.cube and (not cp_also or lines.needs_cp(target)):
-                positives = []                   # only the line target counts
+            if not stop_cp:
+                positives = []                   # CP gains alone don't stop it
             if positives:
                 best = max(positives, key=lambda i: results[i]["value"])
                 val = results[best]["value"]
@@ -490,6 +519,13 @@ class Bot:
                 with st.lock:
                     n, spent = st.run_resets, st.spent_run
                 msg = f"POSITIVE +{val:,} in box {best + 1} - clicked it after {n} resets ({spent:,} mesos)."
+                texts = []
+                if det.cube and lines.available():
+                    try:
+                        texts = lines.read_lines(frame, det, best)
+                    except Exception:
+                        pass
+                log_result(det, "CP gain", f"+{val:,}", texts, n)
                 print(msg)
                 beep()
                 if cfg.get("discord_webhook"):
@@ -623,7 +659,7 @@ def run_with_monitor(cfg, image=None, with_pico=True):
     state = State(mode=cfg["mode"] if cfg["mode"] in MODES else "auto", max_resets=cfg["max_resets"],
                   limit_on=cfg["max_resets_on"],
                   line_target=cfg["line_target"] if cfg["line_target"] in lines.TARGETS else "off",
-                  cp_also=cfg["cp_also"], reset_by=cfg["reset_by"])
+                  stop_cp=cfg["stop_on_cp"], lines_need_cp=cfg["lines_need_cp"], reset_by=cfg["reset_by"])
     state.set(message="Press START (or F8) to begin" if pico else "View only - no inputs are sent")
     start_hotkeys(state)
     bot = Bot(cfg, state, source, detector, pico, image)
@@ -665,7 +701,8 @@ def run_with_monitor(cfg, image=None, with_pico=True):
     cfg["max_resets"] = state.max_resets
     cfg["max_resets_on"] = state.limit_on
     cfg["line_target"] = state.line_target
-    cfg["cp_also"] = state.cp_also
+    cfg["stop_on_cp"] = state.stop_cp
+    cfg["lines_need_cp"] = state.lines_need_cp
     cfg["reset_by"] = state.reset_by
     save_config(cfg)
     if state.resets:

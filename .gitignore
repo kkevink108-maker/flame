@@ -3,3 +3,4 @@ __pycache__/
 out/
 pc/config.json
 pc/debug/
+pc/results.csv

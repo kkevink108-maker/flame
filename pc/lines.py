@@ -7,17 +7,19 @@ import re
 
 import cv2
 
-# name -> (label, kinds that count, lines needed, Combat Power must also go up)
+# name -> (label, kinds that count, lines needed)
 TARGETS = {
-    "off": ("OFF", (), 0, False),
-    "drop1cp": ("1 DROP + CP+", ("drop",), 1, True),
-    "drop2cp": ("2 DROP + CP+", ("drop",), 2, True),
-    "meso1cp": ("1 MESO + CP+", ("meso",), 1, True),
-    "drop2": ("2 DROP", ("drop",), 2, False),
-    "meso2": ("2 MESO", ("meso",), 2, False),
-    "dropmeso2": ("2 DROP/MESO", ("drop", "meso"), 2, False),
-    "dropmeso3": ("3 DROP/MESO", ("drop", "meso"), 3, False),
+    "off": ("OFF", (), 0),
+    "drop1": ("1 DROP", ("drop",), 1),
+    "drop2": ("2 DROP", ("drop",), 2),
+    "drop3": ("3 DROP", ("drop",), 3),
+    "meso1": ("1 MESO", ("meso",), 1),
+    "meso2": ("2 MESO", ("meso",), 2),
+    "dropmeso2": ("2 DROP/MESO", ("drop", "meso"), 2),
+    "dropmeso3": ("3 DROP/MESO", ("drop", "meso"), 3),
 }
+# targets from older versions: name -> (new name, lines also need a CP gain)
+OLD_TARGETS = {"drop1cp": ("drop1", True), "drop2cp": ("drop2", True), "meso1cp": ("meso1", True)}
 ORDER = list(TARGETS)
 
 _ocr = None
@@ -55,7 +57,16 @@ def read_lines(frame, det, which=-1):
     big = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
     res, _ = _engine()(big)
     res = sorted(res or [], key=lambda r: r[0][0][1])     # by the top edge of each line
-    return [r[1] for r in res]
+    return [tidy(r[1]) for r in res]
+
+
+def tidy(text):
+    """Drop the line's grade icon the reader picks up as a stray character ("0 ", "@ ")."""
+    t = text.strip()
+    head, _, rest = t.partition(" ")
+    if rest and len(head) <= 1:
+        t = rest.strip()
+    return re.sub(r"^8TR\b", "STR", t)
 
 
 def kind(text):
@@ -68,14 +79,9 @@ def kind(text):
     return None
 
 
-def needs_cp(target):
-    """Targets like "1 DROP + CP+": a Combat Power gain alone must not stop the bot."""
-    return TARGETS[target][3]
-
-
-def check(target, texts, cp_up=False):
-    """-> (met, count, kinds of each line). cp_up: the AFTER Combat Power change is positive."""
-    _, wanted, need, with_cp = TARGETS[target]
+def check(target, texts):
+    """-> (met, count, kinds of each line)."""
+    _, wanted, need = TARGETS[target]
     kinds = [kind(t) for t in texts]
     count = sum(k in wanted for k in kinds)
-    return need > 0 and count >= need and (cp_up or not with_cp), count, kinds
+    return need > 0 and count >= need, count, kinds
