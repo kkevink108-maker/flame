@@ -58,6 +58,7 @@ DEFAULTS = {
     "pico_port": None,           # e.g. "COM5"; None = auto-detect
     "mode": "auto",              # auto (x3 if available, else x1) | x1 | x3
     "enters_after_reset": 2,
+    "reset_by": "keys",          # keys = press Space then Enter(s) | click = click the Reset button
     "move_time_min": 0.18,       # mouse glide time (seconds) for short moves
     "move_time_max": 0.45,       # ... and the longest a glide may take
     "click_settle": [0.06, 0.15],# pause on the target before clicking (random in range)
@@ -455,7 +456,7 @@ class Bot:
                         stuck = 0
                         awaiting = None
                         continue
-                    st.set(message=f"Numbers didn't change, clicking Reset again ({stuck}/{cfg['max_retries']})")
+                    st.set(message=f"Numbers didn't change, resetting again ({stuck}/{cfg['max_retries']})")
                     self.until_wiggle = 1   # retry from a fresh spot on the button
                 else:
                     # Numbers (or the lines above them) changed: the reset really happened.
@@ -522,7 +523,13 @@ class Bot:
 
             j = cfg["delay_jitter"]
             sleep(cfg["delay_before_reset_click"], j)
-            self.click(*self.reset_spot(which, rect))   # mouse stays on the button after this
+            with st.lock:
+                reset_by = st.reset_by
+            if reset_by == "keys":
+                self.pico.key("SPACE")                   # the game's Reset shortcut
+                which = "x1" if det.single else which    # Space always presses Reset x1 there
+            else:
+                self.click(*self.reset_spot(which, rect))   # mouse stays on the button after this
             sleep(cfg["delay_after_reset_click"], j)
             for i in range(cfg["enters_after_reset"]):
                 if i:
@@ -616,7 +623,7 @@ def run_with_monitor(cfg, image=None, with_pico=True):
     state = State(mode=cfg["mode"] if cfg["mode"] in MODES else "auto", max_resets=cfg["max_resets"],
                   limit_on=cfg["max_resets_on"],
                   line_target=cfg["line_target"] if cfg["line_target"] in lines.TARGETS else "off",
-                  cp_also=cfg["cp_also"])
+                  cp_also=cfg["cp_also"], reset_by=cfg["reset_by"])
     state.set(message="Press START (or F8) to begin" if pico else "View only - no inputs are sent")
     start_hotkeys(state)
     bot = Bot(cfg, state, source, detector, pico, image)
@@ -659,6 +666,7 @@ def run_with_monitor(cfg, image=None, with_pico=True):
     cfg["max_resets_on"] = state.limit_on
     cfg["line_target"] = state.line_target
     cfg["cp_also"] = state.cp_also
+    cfg["reset_by"] = state.reset_by
     save_config(cfg)
     if state.resets:
         print(f"Total: {state.resets} resets ({state.n_x3} x3, {state.n_x1} x1), "

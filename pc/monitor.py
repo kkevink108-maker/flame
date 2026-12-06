@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 WIN = "Flame bot - live monitor"
-BAR_H = 228
+BAR_H = 250
 MIN_W = 800
 MAX_W, MAX_H = 1000, 520
 MODES = ["auto", "x1", "x3"]
@@ -27,7 +27,7 @@ class State:
     """Everything shared between the bot thread and the monitor window."""
 
     def __init__(self, mode="auto", running=False, max_resets=200, limit_on=True,
-                 line_target="off", cp_also=True):
+                 line_target="off", cp_also=True, reset_by="keys"):
         self.lock = threading.Lock()
         self.frame = None
         self.det = None
@@ -43,6 +43,7 @@ class State:
         self.line_target = line_target  # cube lines to stop on (see lines.TARGETS)
         self.cp_also = cp_also        # with a line target: also stop on a Combat Power gain
         self.lines_seen = ""          # last AFTER lines read, for the info line
+        self.reset_by = reset_by      # "keys" (Space + Enter) or "click" (mouse on Reset)
         self.n_x1 = self.n_x3 = 0     # total resets by button
         self.spent_run = 0            # mesos spent since the last START
         self.spent_total = 0          # mesos spent since the program started
@@ -74,6 +75,12 @@ class State:
         with self.lock:
             self.line_target = lines.ORDER[(lines.ORDER.index(self.line_target) + 1) % len(lines.ORDER)]
             self.message = f"Line target: {lines.TARGETS[self.line_target][0]}"
+
+    def toggle_reset_by(self):
+        with self.lock:
+            self.reset_by = "click" if self.reset_by == "keys" else "keys"
+            self.message = ("Reset with Space + Enter" if self.reset_by == "keys"
+                            else "Reset by clicking the Reset button")
 
     def toggle_cp_also(self):
         with self.lock:
@@ -182,6 +189,7 @@ class Monitor:
             run_resets, max_resets, limit_on = st.run_resets, st.max_resets, st.limit_on
             spent_run, spent_total, n_x1, n_x3 = st.spent_run, st.spent_total, st.n_x1, st.n_x3
             line_target, cp_also, lines_seen = st.line_target, st.cp_also, st.lines_seen
+            reset_by = st.reset_by
 
         if frame is None:
             view = np.zeros((200, MIN_W, 3), np.uint8)
@@ -286,8 +294,10 @@ class Monitor:
         else:
             x = button(x, 2, "CP+ ALSO" if cp_also or line_target == "off" else "CP+ OFF",
                        cp_also or line_target == "off", st.toggle_cp_also, 110)
-        if line_target != "off":
-            text(x + 6, 116, lines_seen[:60], (170, 170, 170), 0.45)
+        x += 10
+        text(x, 116, "Reset by:")
+        x = button(x + 86, 2, "SPACE+ENTER" if reset_by == "keys" else "CLICK", True,
+                   st.toggle_reset_by, 132)
 
         # Info lines
         state_txt = "RUNNING" if running else ("VIEW ONLY" if not self.can_act else "PAUSED")
@@ -298,6 +308,8 @@ class Monitor:
         text(10, 172, f"Capturing: {capture_name}{how}"[:120], (170, 170, 170), 0.5)
         text(10, 194, f"{state_txt} | {status}"[:110], (230, 230, 230), 0.5)
         text(10, 216, message[:110], (0, 220, 255), 0.5)
+        if line_target != "off":
+            text(10, 238, f"AFTER lines: {lines_seen}"[:110], (170, 170, 170), 0.5)
         cv2.imshow(WIN, np.vstack([view, bar]))
 
     def close(self):
