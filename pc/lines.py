@@ -55,7 +55,24 @@ PRESETS = {
 }
 
 _ocr = None
+_new_api = False
 last_raw = []
+
+
+TESTED_VERSION = "1.2.3"     # every recorded roll reads right with this one; 1.4 misreads many
+
+
+def version_problem():
+    """A message if the installed reader isn't the tested version, else None."""
+    try:
+        from importlib.metadata import version
+        v = version("rapidocr-onnxruntime")
+    except Exception:
+        return None
+    if v != TESTED_VERSION:
+        return (f"Line reader is version {v} - it misreads lines. Fix: close the bot, run "
+                f"pip install rapidocr-onnxruntime=={TESTED_VERSION}")
+    return None
 
 
 def available():
@@ -69,11 +86,26 @@ def available():
 def _engine():
     """Recognition only: the lines are always in the same three rows, so there is no
     need to search the picture for text (that search was ~90% of the work)."""
-    global _ocr
+    global _ocr, _new_api
     if _ocr is None:
+        import inspect
         from rapidocr_onnxruntime import RapidOCR
-        _ocr = RapidOCR(use_text_det=False, use_angle_cls=False)
+        # rapidocr-onnxruntime 1.3+ switches the search off per call (use_det=False);
+        # 1.2 only when it's created (use_text_det=False) and ignores the per-call flags.
+        _new_api = "use_det" in inspect.signature(RapidOCR.__call__).parameters
+        _ocr = (RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)    # max 2 cores
+                if _new_api else RapidOCR(use_text_det=False, use_angle_cls=False))
     return _ocr
+
+
+def _read_row(img):
+    """Text of one row picture ('' if nothing)."""
+    eng = _engine()
+    res, _ = eng(img, use_det=False, use_cls=False, use_rec=True) if _new_api else eng(img)
+    if not res:
+        return ""
+    item = res[0]                       # 1.2: [box, text, score]   1.3+: [text, score]
+    return next((v for v in item if isinstance(v, str)), "")
 
 
 def lines_box(det, which=-1):
@@ -99,8 +131,7 @@ def read_lines(frame, det, which=-1):
     for i in range(3):
         row = crop[round(i * crop.shape[0] / 3):round((i + 1) * crop.shape[0] / 3)]
         row = cv2.resize(row, None, fx=UPSCALE, fy=UPSCALE, interpolation=cv2.INTER_CUBIC)
-        res, _ = _engine()(row)
-        raw.append(res[0][1] if res else "")
+        raw.append(_read_row(row))
     last_raw = raw                                # exactly as read (for the roll log)
     texts = [tidy(t) for t in raw]
     # Drop empty rows and specks. A real line has a number or real words (some are

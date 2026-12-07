@@ -3,5 +3,5 @@ numpy
 mss
 pyserial
 pynput
-rapidocr-onnxruntime
+rapidocr-onnxruntime==1.2.3
 pygetwindow

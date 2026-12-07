@@ -564,6 +564,13 @@ class Bot:
                 if not lines.available():
                     self.stop("Cube line target needs: pip install rapidocr-onnxruntime - paused.")
                     continue
+                if not getattr(self, "reader_checked", False):
+                    self.reader_checked = True
+                    problem = lines.version_problem()
+                    if problem:
+                        print(problem)
+                        self.stop(problem + " - paused.")
+                        continue
                 texts = lines.read_lines(frame, det)
                 met, count, kinds = lines.check(target, texts, pick, ordered)
                 if need_cp and results[-1]["kind"] != "positive":
