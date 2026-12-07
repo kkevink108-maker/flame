@@ -295,7 +295,11 @@ class Monitor:
 
     def pump(self):
         """Draw one frame and handle keys. Returns False when the user closes it."""
-        self.draw()
+        import time
+        now = time.time()
+        if now - getattr(self, "last_draw", 0) >= 1 / 15:   # 15 redraws a second is smooth enough
+            self.last_draw = now
+            self.draw()
         key = cv2.waitKey(30) & 0xFF
         if self.pick_requested:
             self.pick_requested = False

@@ -67,10 +67,12 @@ def available():
 
 
 def _engine():
+    """Recognition only: the lines are always in the same three rows, so there is no
+    need to search the picture for text (that search was ~90% of the work)."""
     global _ocr
     if _ocr is None:
         from rapidocr_onnxruntime import RapidOCR
-        _ocr = RapidOCR()
+        _ocr = RapidOCR(use_text_det=False, use_angle_cls=False)
     return _ocr
 
 
@@ -78,42 +80,33 @@ def lines_box(det, which=-1):
     """Where the potential lines are: above the number box (cube window only)."""
     x, y, w, h = det.boxes[which]
     s = det.scale
-    return int(x - 12 * s), int(y - 125 * s), int(w + 27 * s), int(73 * s)
+    return int(x - 12 * s), int(y - 129 * s), int(w + 27 * s), int(77 * s)
+
+
+ICON_W = 31          # the grade icon (L / U) at the start of each line, in UI pixels
+UPSCALE = 1.5        # checked on 192 recorded rolls: 1.0-2.0 all read right except 1.25
 
 
 def read_lines(frame, det, which=-1):
     """Text of each potential line of a result, top to bottom."""
+    global last_raw
     x, y, w, h = lines_box(det, which)
-    crop = frame[max(0, y):y + h, max(0, x):x + w]
+    cut = int(ICON_W * det.scale)                 # leave the grade icon out: it blurs into the text
+    crop = frame[max(0, y):y + h, max(0, x + cut):x + w]
     if crop.size == 0:
         return []
-    big = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
-    res, _ = _engine()(big)
-    global last_raw
-    last_raw = [r[1] for r in sorted(res or [], key=lambda r: r[0][0][1])]   # as read (roll log)
-    texts = [tidy(t) for t in _rows(res or [])]
-    # Drop specks/icons the reader picked up ("D", "U", "0"). A real line has a number
-    # or real words (some are cut off without one: "HP Recovery Items and Skills..").
+    raw = []
+    for i in range(3):
+        row = crop[round(i * crop.shape[0] / 3):round((i + 1) * crop.shape[0] / 3)]
+        row = cv2.resize(row, None, fx=UPSCALE, fy=UPSCALE, interpolation=cv2.INTER_CUBIC)
+        res, _ = _engine()(row)
+        raw.append(res[0][1] if res else "")
+    last_raw = raw                                # exactly as read (for the roll log)
+    texts = [tidy(t) for t in raw]
+    # Drop empty rows and specks. A real line has a number or real words (some are
+    # cut off without one: "HP Recovery Items and Skills..").
     return [t for t in texts
             if len(t) >= 4 and (any(c.isdigit() for c in t) or sum(c.isalpha() for c in t) >= 6)]
-
-
-def _rows(res):
-    """The reader can return one line in pieces ("Ignore" + "Defense +40%", the grade icon
-    as "U"). Join pieces whose middles are at the same height, left to right."""
-    boxes = []
-    for quad, text, *_ in res:
-        ys = [p[1] for p in quad]
-        xs = [p[0] for p in quad]
-        boxes.append(((min(ys) + max(ys)) / 2, max(ys) - min(ys), min(xs), text))
-    boxes.sort()
-    rows = []
-    for yc, h, x, text in boxes:
-        if rows and abs(yc - rows[-1]["y"]) < 0.5 * max(h, rows[-1]["h"]):
-            rows[-1]["parts"].append((x, text))
-        else:
-            rows.append({"y": yc, "h": h, "parts": [(x, text)]})
-    return [" ".join(t for _, t in sorted(r["parts"])) for r in rows]
 
 
 def tidy(text):
@@ -168,7 +161,7 @@ def line_types(text):
         out.add("att")
     elif "damage" in t and pct:
         out.add("dmg")
-    elif "allstat" in t and pct:
+    elif re.match(r"a?ll?s?tat", t) and pct:      # "All Stats"; the reader can drop the A or S
         out |= {"allstat", "anystat"}
     elif ("maxhp" in t or t.startswith("hp")) and pct:
         out.add("hp")

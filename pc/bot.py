@@ -502,7 +502,7 @@ class Bot:
 
             if not running or self.pico is None:
                 prev = None
-                time.sleep(0.1)
+                time.sleep(0.25)             # paused: a few looks a second is plenty
                 continue
 
             cur = summary(results)
