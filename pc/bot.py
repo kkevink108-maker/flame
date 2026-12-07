@@ -38,6 +38,7 @@ from paths import DATA_DIR, RESOURCE_DIR
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 DEBUG_DIR = os.path.join(DATA_DIR, "debug")
 RESULTS_CSV = os.path.join(DATA_DIR, "results.csv")
+ROLLS_DIR = os.path.join(DATA_DIR, "rolls")
 
 DEFAULTS = {
     "setup": "two_pc",           # two_pc: bot on this PC, game + Pico on another PC | one_pc
@@ -72,6 +73,7 @@ DEFAULTS = {
     "lines_need_cp": False,      # the line target only counts together with a CP gain
     "line_pick": ["att", "att", "att"],  # line_target "pick": the three lines wanted (lines.LINE_TYPES)
     "line_ordered": False,       # ...in exactly that order
+    "roll_log": 50,              # record the first N rolls after starting in rolls/ (0 = off)
     "cost_x1": 3_000_000,        # mesos per Reset x1 (for the spent tracker)
     "cost_x3": 9_000_000,        # mesos per Reset x3
     "delay_before_reset_click": 0.5,  # extra wait after the results show, before clicking Reset
@@ -289,6 +291,9 @@ class Bot:
         self.image = image
         self.last_reset = None   # (button, rect, spot) of the last reset click
         self.until_wiggle = 0    # resets left before moving to a new spot on the button
+        self.rolls_left = cfg.get("roll_log", 0)   # rolls still to record in rolls/
+        self.roll_dir = None
+        self.roll_n = 0
 
     def click(self, x, y):
         """Glide to a frame pixel (if not already there), click, and leave the mouse there."""
@@ -305,6 +310,48 @@ class Bot:
             self.pico.move(nx, ny)
             time.sleep(random.uniform(0.04, 0.08))
         self.pico.click()
+
+    def log_roll(self, frame, det, results, texts, target, pick, ordered, met, stop_cp):
+        """Record one roll (numbers, lines as read, what they counted as, a picture) in
+        rolls/<start time>/ - for checking and tuning the reading. Never stops the bot."""
+        import csv
+        try:
+            raw = list(lines.last_raw) if texts is not None else []
+            if texts is None and det.cube and lines.available():
+                texts = lines.read_lines(frame, det)        # read them anyway for the log
+                raw = list(lines.last_raw)
+            if self.roll_dir is None:
+                self.roll_dir = os.path.join(ROLLS_DIR, time.strftime("%Y%m%d_%H%M%S"))
+                os.makedirs(self.roll_dir, exist_ok=True)
+            self.roll_n += 1
+            self.rolls_left -= 1
+            n = self.roll_n
+            region = det.region(margin=30)
+            if region and det.cube:
+                up = int(110 * det.scale)
+                region = (region[0], region[1] - up, region[2], region[3] + up)
+            x, y, w, h = region or (0, 0, frame.shape[1], frame.shape[0])
+            pic = frame[max(0, y):y + h, max(0, x):x + w]
+            cv2.imwrite(os.path.join(self.roll_dir, f"roll_{n:03d}.png"), pic)
+            types = [",".join(sorted(lines.line_types(t) - {"any"})) or "-" for t in texts or []]
+            path = os.path.join(self.roll_dir, "rolls.csv")
+            new = not os.path.exists(path)
+            with open(path, "a", newline="", encoding="utf-8-sig") as f:
+                w = csv.writer(f)
+                if new:
+                    w.writerow(["roll", "time", "window", "numbers", "raw text read", "lines",
+                                "counted as", "target", "lines target met", "cp gain", "picture"])
+                cp_up = any(r["kind"] == "positive" for r in results)
+                w.writerow([n, time.strftime("%H:%M:%S"), "cube" if det.cube else "flame",
+                            " | ".join(fmt_result(r) for r in results), " | ".join(raw),
+                            " | ".join(texts or []), " | ".join(types),
+                            lines.target_label(target, pick) + (" (in order)" if ordered and target == "pick" else ""),
+                            "yes" if met else "no", "yes" if cp_up else "no", f"roll_{n:03d}.png"])
+            if self.rolls_left == 0:
+                print(f"Recorded {n} rolls in {self.roll_dir}")
+        except Exception as e:
+            print(f"Roll log: {e}")
+            self.rolls_left = 0
 
     def found_lines(self, frame, det, target, texts, results, pick=None):
         """The AFTER lines hit the target: pick AFTER (click its result) and stop."""
@@ -496,6 +543,7 @@ class Bot:
             with st.lock:
                 target, stop_cp, need_cp = st.line_target, st.stop_cp, st.lines_need_cp
                 pick, ordered = list(st.line_pick), st.line_ordered
+            texts, met = None, False
             if target != "off" and det.cube:
                 if not lines.available():
                     self.stop("Cube line target needs: pip install rapidocr-onnxruntime - paused.")
@@ -505,6 +553,9 @@ class Bot:
                 if need_cp and results[-1]["kind"] != "positive":
                     met = False
                 st.set(lines_seen=" | ".join(texts))
+            if self.rolls_left > 0:
+                self.log_roll(frame, det, results, texts, target, pick, ordered, met, stop_cp)
+            if target != "off" and det.cube:
                 if met:
                     self.found_lines(frame, det, target, texts, results, pick)
                     prev = None

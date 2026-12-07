@@ -54,6 +54,7 @@ PRESETS = {
 }
 
 _ocr = None
+last_raw = []
 
 
 def available():
@@ -88,6 +89,8 @@ def read_lines(frame, det, which=-1):
     big = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
     res, _ = _engine()(big)
     res = sorted(res or [], key=lambda r: r[0][0][1])     # by the top edge of each line
+    global last_raw
+    last_raw = [r[1] for r in res]                          # exactly as read (for the roll log)
     texts = [tidy(r[1]) for r in res]
     # Every real line has a number in it; drop specks/icons the reader picked up ("D", "0").
     return [t for t in texts if len(t) >= 4 and any(c.isdigit() for c in t)]
