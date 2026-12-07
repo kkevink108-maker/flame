@@ -39,6 +39,7 @@ LINE_TYPES = {
     "allstat": ("ALL", "All Stats %"),
     "hp": ("HP", "Max HP %"),
     "critdmg": ("CDMG", "Critical Damage %"),
+    "critrate": ("CRIT", "Critical Rate %"),
     "cd": ("CD", "Skill Cooldown"),
     "drop": ("DROP", "Item Drop Rate"),
     "meso": ("MESO", "Mesos Obtained"),
@@ -88,12 +89,29 @@ def read_lines(frame, det, which=-1):
         return []
     big = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
     res, _ = _engine()(big)
-    res = sorted(res or [], key=lambda r: r[0][0][1])     # by the top edge of each line
     global last_raw
-    last_raw = [r[1] for r in res]                          # exactly as read (for the roll log)
-    texts = [tidy(r[1]) for r in res]
+    last_raw = [r[1] for r in sorted(res or [], key=lambda r: r[0][0][1])]   # as read (roll log)
+    texts = [tidy(t) for t in _rows(res or [])]
     # Every real line has a number in it; drop specks/icons the reader picked up ("D", "0").
     return [t for t in texts if len(t) >= 4 and any(c.isdigit() for c in t)]
+
+
+def _rows(res):
+    """The reader can return one line in pieces ("Ignore" + "Defense +40%", the grade icon
+    as "U"). Join pieces whose middles are at the same height, left to right."""
+    boxes = []
+    for quad, text, *_ in res:
+        ys = [p[1] for p in quad]
+        xs = [p[0] for p in quad]
+        boxes.append(((min(ys) + max(ys)) / 2, max(ys) - min(ys), min(xs), text))
+    boxes.sort()
+    rows = []
+    for yc, h, x, text in boxes:
+        if rows and abs(yc - rows[-1]["y"]) < 0.5 * max(h, rows[-1]["h"]):
+            rows[-1]["parts"].append((x, text))
+        else:
+            rows.append({"y": yc, "h": h, "parts": [(x, text)]})
+    return [" ".join(t for _, t in sorted(r["parts"])) for r in rows]
 
 
 def tidy(text):
@@ -123,7 +141,7 @@ def _attack(t):
 def line_types(text):
     """Every LINE_TYPES key one potential line counts as (a line can be several,
     e.g. "All Stats: +9%" is both allstat and anystat)."""
-    low = text.lower()
+    low = re.sub(r"(?<![a-z])s?8tr\b", "str", text.lower())     # "8TR" / "S8TR" = STR
     t = re.sub(r"[^a-z]", "", low.replace("0", "o"))
     pct = "%" in text
     out = {"any"}
@@ -136,10 +154,12 @@ def line_types(text):
         return out
     if "boss" in t and pct:
         out.add("boss")
-    elif "ignore" in t and pct:
+    elif ("ignore" in t or t.startswith("defense")) and pct:
         out.add("ied")
     elif "crit" in t and "dam" in t and pct:
         out.add("critdmg")
+    elif "crit" in t and "rate" in t and pct:
+        out.add("critrate")
     elif "magic" in t and _attack(t) and pct:
         out.add("matt")
     elif _attack(t) and pct:

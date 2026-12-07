@@ -1,0 +1,51 @@
+﻿roll,time,window,numbers,raw text read,lines,counted as,target,lines target met,cp gain,picture
+1,13:47:15,cube,"0 | -61,344,579",Ignore | Defense +40% | All Stats +7% | Magic ATT +10%,Defense +40% | All Stats +7% | Magic ATT +10%,"- | allstat,anystat | matt",ATT/ATT/ATT,no,no,roll_001.png
+2,13:47:18,cube,"0 | -32,784,457",D | Attack Power +32 | STR: +10% | Atack Power +10%,Attack Power +32 | STR: +10% | Atack Power +10%,"- | anystat,str | att",ATT/ATT/ATT,no,no,roll_002.png
+3,13:47:21,cube,"0 | -35,015,337",D | STR: +13% | LUK: +10% | u | Attack Power +10%,STR: +13% | LUK: +10% | Attack Power +10%,"anystat,str | anystat,luk | att",ATT/ATT/ATT,no,no,roll_003.png
+4,13:47:24,cube,"0 | -65,458,469",D | Critical Rate +12% | LUK: +10% | INT: +10%,Critical Rate +12% | LUK: +10% | INT: +10%,"- | anystat,luk | anystat,int",ATT/ATT/ATT,no,no,roll_004.png
+5,13:47:28,cube,"0 | -37,361,035",D | DEX: +13% | All Stats +7% | Attack Power +10%,DEX: +13% | All Stats +7% | Attack Power +10%,"anystat,dex | allstat,anystat | att",ATT/ATT/ATT,no,no,roll_005.png
+6,13:47:31,cube,"0 | -30,467,720",D | Atack Power +13% | All Stats +7% | DEX: +10%,Atack Power +13% | All Stats +7% | DEX: +10%,"att | allstat,anystat | anystat,dex",ATT/ATT/ATT,no,no,roll_006.png
+7,13:47:34,cube,"0 | -57,966,997",Defense +40% | Ignore | STR: +13% | DEX: +10% | U,Defense +40% | STR: +13% | DEX: +10%,"- | anystat,str | anystat,dex",ATT/ATT/ATT,no,no,roll_007.png
+8,13:47:37,cube,"0 | -56,972,465",D | Defense +40% | Ignore | Damage +10% | U | INT: +10% | U,Defense +40% | Damage +10% | INT: +10%,"- | dmg | anystat,int",ATT/ATT/ATT,no,no,roll_008.png
+9,13:47:40,cube,"0 | -59,581,109",All Stats +10% | D | INT: +10% | Defense +30% | Ignore | U,All Stats +10% | INT: +10% | Defense +30%,"allstat,anystat | anystat,int | -",ATT/ATT/ATT,no,no,roll_009.png
+10,13:47:43,cube,"0 | -60,076,348",D | INT: +13% | Critical Rate +10% | U | STR: +10%,INT: +13% | Critical Rate +10% | STR: +10%,"anystat,int | - | anystat,str",ATT/ATT/ATT,no,no,roll_010.png
+11,13:47:47,cube,"0 | -64,815,183",DEX: +13% | Defense +30% | Ignore | u | Magic ATT +10%,DEX: +13% | Defense +30% | Magic ATT +10%,"anystat,dex | - | matt",ATT/ATT/ATT,no,no,roll_011.png
+12,13:47:50,cube,"0 | -61,301,847",D | Attack Power +32 | LUK: +10% | DEX: +10% | U,Attack Power +32 | LUK: +10% | DEX: +10%,"- | anystat,luk | anystat,dex",ATT/ATT/ATT,no,no,roll_012.png
+13,13:47:53,cube,"0 | -49,348,283",D | STR: +13% | Damage +10% | DEX: +10% | U,STR: +13% | Damage +10% | DEX: +10%,"anystat,str | dmg | anystat,dex",ATT/ATT/ATT,no,no,roll_013.png
+14,13:47:56,cube,"0 | -56,317,783",DEX: +13% | Damage +10% | u | LUK: +10% | u,DEX: +13% | Damage +10% | LUK: +10%,"anystat,dex | dmg | anystat,luk",ATT/ATT/ATT,no,no,roll_014.png
+15,13:47:59,cube,"0 | -35,669,056",D | All Stats +10% | DEX: +10% | Attack Power +10%,All Stats +10% | DEX: +10% | Attack Power +10%,"allstat,anystat | anystat,dex | att",ATT/ATT/ATT,no,no,roll_015.png
+16,13:48:02,cube,"0 | -52,129,683",DEX: +13% | All Stats +7% | U | Damage +10% | T,DEX: +13% | All Stats +7% | Damage +10%,"anystat,dex | allstat,anystat | dmg",ATT/ATT/ATT,no,no,roll_016.png
+17,13:48:06,cube,"0 | -60,076,348",0 | INT: +13% | 0 LUK: +13% | STR: +10% | U,INT: +13% | LUK: +13% | STR: +10%,"anystat,int | anystat,luk | anystat,str",ATT/ATT/ATT,no,no,roll_017.png
+18,13:48:10,cube,"0 | -64,815,183",Magic ATT +32 | DEX: +13% | D | INT: +10% | U,Magic ATT +32 | DEX: +13% | INT: +10%,"- | anystat,dex | anystat,int",ATT/ATT/ATT,no,no,roll_018.png
+19,13:48:14,cube,"0 | -30,994,069",D | Atack Power +13% | All Stats +7% | LUK: +10% | U,Atack Power +13% | All Stats +7% | LUK: +10%,"att | allstat,anystat | anystat,luk",ATT/ATT/ATT,no,no,roll_019.png
+20,13:48:18,cube,"0 | -58,937,823",DEX: +13% | DEX: +10% | u | STR: +10%,DEX: +13% | DEX: +10% | STR: +10%,"anystat,dex | anystat,dex | anystat,str",ATT/ATT/ATT,no,no,roll_020.png
+21,13:48:22,cube,"0 | -64,963,230",D | Magic ATT +13% | LUK: +10% | u | DEX: +10% | U,Magic ATT +13% | LUK: +10% | DEX: +10%,"matt | anystat,luk | anystat,dex",ATT/ATT/ATT,no,no,roll_021.png
+22,13:48:25,cube,"0 | -50,090,340",D | All Stats +10% | STR: +10% | All Stats +7%,All Stats +10% | STR: +10% | All Stats +7%,"allstat,anystat | anystat,str | allstat,anystat",ATT/ATT/ATT,no,no,roll_022.png
+23,13:48:28,cube,"0 | -38,036,729",D | Magic ATT +13% | All Stats +7% | Attack Power +10%,Magic ATT +13% | All Stats +7% | Attack Power +10%,"matt | allstat,anystat | att",ATT/ATT/ATT,no,no,roll_023.png
+24,13:48:32,cube,"0 | -59,433,062",0 LUK: +13% | DEX: +13% | STR: +10%,LUK: +13% | DEX: +13% | STR: +10%,"anystat,luk | anystat,dex | anystat,str",ATT/ATT/ATT,no,no,roll_024.png
+25,13:48:36,cube,"0 | -54,204,229",0 | All Stats +10% | STR: +10% | Magic ATT +10%,All Stats +10% | STR: +10% | Magic ATT +10%,"allstat,anystat | anystat,str | matt",ATT/ATT/ATT,no,no,roll_025.png
+26,13:48:41,cube,"0 | -65,458,469",0 | INT: +13% |  LUK: +10% | INT: +10% | u,INT: +13% | LUK: +10% | INT: +10%,"anystat,int | anystat,luk | anystat,int",ATT/ATT/ATT,no,no,roll_026.png
+27,13:48:45,cube,"0 | -56,972,465",INT: +13% | Magic ATT +10% | U | Damage +10% | U,INT: +13% | Magic ATT +10% | Damage +10%,"anystat,int | matt | dmg",ATT/ATT/ATT,no,no,roll_027.png
+28,13:48:48,cube,"0 | -60,699,983",DEX: +13% | All Stats +7% | U | INT: +10%,DEX: +13% | All Stats +7% | INT: +10%,"anystat,dex | allstat,anystat | anystat,int",ATT/ATT/ATT,no,no,roll_028.png
+29,13:48:51,cube,"0 | -65,458,469",Critical Rate +12% | INT: +10% | Critical Rate +10% | U,Critical Rate +12% | INT: +10% | Critical Rate +10%,"- | anystat,int | -",ATT/ATT/ATT,no,no,roll_029.png
+30,13:48:55,cube,"0 | -47,269,313",Damage +13% | D | INT: +13% | STR: +13% | D,Damage +13% | INT: +13% | STR: +13%,"dmg | anystat,int | anystat,str",ATT/ATT/ATT,no,no,roll_030.png
+31,13:48:58,cube,"0 | -65,458,469",Magic ATT +13% | @ LUK: +13% | LUK: +10%,Magic ATT +13% | LUK: +13% | LUK: +10%,"matt | anystat,luk | anystat,luk",ATT/ATT/ATT,no,no,roll_031.png
+32,13:49:02,cube,"0 | -64,815,183",D | Defense +40% | Ignore | DEX: +13% | INT: +10%,Defense +40% | DEX: +13% | INT: +10%,"- | anystat,dex | anystat,int",ATT/ATT/ATT,no,no,roll_032.png
+33,13:49:05,cube,"0 | -56,591,334",DEX: +13% | All Stats +7% | All Stats +7%,DEX: +13% | All Stats +7% | All Stats +7%,"anystat,dex | allstat,anystat | allstat,anystat",ATT/ATT/ATT,no,no,roll_033.png
+34,13:49:09,cube,"0 | -59,581,109",0 | All Stats +10% | Defense +30% | Ignore | u | LUK: +10% | u,All Stats +10% | Defense +30% | LUK: +10%,"allstat,anystat | - | anystat,luk",ATT/ATT/ATT,no,no,roll_034.png
+35,13:49:12,cube,"0 | -42,349,079",D | Magic ATT +13% | LUK: +10% | U | Atack Power +10%,Magic ATT +13% | LUK: +10% | Atack Power +10%,"matt | anystat,luk | att",ATT/ATT/ATT,no,no,roll_035.png
+36,13:49:16,cube,"0 | -58,462,236",STR: +13% | Defense +30% | Ignore | u | Critical Rate +10% | U,STR: +13% | Defense +30% | Critical Rate +10%,"anystat,str | - | -",ATT/ATT/ATT,no,no,roll_036.png
+37,13:49:19,cube,"0 | -50,976,005",STR: +13% | STR: +13% | DEX: +10% | U,STR: +13% | STR: +13% | DEX: +10%,"anystat,str | anystat,str | anystat,dex",ATT/ATT/ATT,no,no,roll_037.png
+38,13:49:40,cube,"0 | -61,344,579",D | Defense +40% | Ignore | Critical Rate +10% | U | All Stats +7%,Defense +40% | Critical Rate +10% | All Stats +7%,"- | - | allstat,anystat",ATT/ATT/ATT,no,no,roll_038.png
+39,13:49:43,cube,"0 | -61,344,579",Ignore | Defense +36% | All Stats +7% | U | LUK: +10% | u,Defense +36% | All Stats +7% | LUK: +10%,"- | allstat,anystat | anystat,luk",ATT/ATT/ATT,no,no,roll_039.png
+40,13:49:48,cube,"0 | -59,581,109",0 LUK: +13% | All Stats +10% | D | Defense +30% | Ignore | U,LUK: +13% | All Stats +10% | Defense +30%,"anystat,luk | allstat,anystat | -",ATT/ATT/ATT,no,no,roll_040.png
+41,13:49:51,cube,"0 | -58,462,236",STR: +13% | INT: +10% | u | LUK: +10%,STR: +13% | INT: +10% | LUK: +10%,"anystat,str | anystat,int | anystat,luk",ATT/ATT/ATT,no,no,roll_041.png
+42,13:49:55,cube,"0 | -53,708,991",D | All Stats +10% | DEX: +10% | U | STR: +10%,All Stats +10% | DEX: +10% | STR: +10%,"allstat,anystat | anystat,dex | anystat,str",ATT/ATT/ATT,no,no,roll_042.png
+43,13:49:58,cube,"0 | -58,462,236",STR: +13% | Critical Rate +10% | U | Defense +30% | Ignore,STR: +13% | Critical Rate +10% | Defense +30%,"anystat,str | - | -",ATT/ATT/ATT,no,no,roll_043.png
+44,13:50:02,cube,"0 | -59,581,109",D | All Stats +10% | INT: +10% | U | INT: +10%,All Stats +10% | INT: +10% | INT: +10%,"allstat,anystat | anystat,int | anystat,int",ATT/ATT/ATT,no,no,roll_044.png
+45,13:50:06,cube,"0 | -58,462,236",Magic ATT +32 | STR: +13% | Magic ATT +10%,Magic ATT +32 | STR: +13% | Magic ATT +10%,"- | anystat,str | matt",ATT/ATT/ATT,no,no,roll_045.png
+46,13:50:10,cube,"0 | -55,323,103",DEX: +13% | STR: +10% | All Stats +7%,DEX: +13% | STR: +10% | All Stats +7%,"anystat,dex | anystat,str | allstat,anystat",ATT/ATT/ATT,no,no,roll_046.png
+47,13:50:13,cube,"0 | -60,076,348",Defense +40% | Ignore | STR: +10% | U | LUK: +10%,Defense +40% | STR: +10% | LUK: +10%,"- | anystat,str | anystat,luk",ATT/ATT/ATT,no,no,roll_047.png
+48,13:50:22,cube,"0 | -65,458,469",0 | Magic ATT +32 | Defense +30% | Ignore | u | LUK: +10% | U,Magic ATT +32 | Defense +30% | LUK: +10%,"- | - | anystat,luk",ATT/ATT/ATT,no,no,roll_048.png
+49,13:50:26,cube,"0 | -12,256,995",D | Atack Power +13% | Critical Rate +10% | Atack Power +10%,Atack Power +13% | Critical Rate +10% | Atack Power +10%,att | - | att,ATT/ATT/ATT,no,no,roll_049.png
+50,13:50:29,cube,"0 | -64,815,183",Magic ATT +32 | DEX: +13% | D | Magic ATT +10%,Magic ATT +32 | DEX: +13% | Magic ATT +10%,"- | anystat,dex | matt",ATT/ATT/ATT,no,no,roll_050.png
