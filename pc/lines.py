@@ -17,10 +17,41 @@ TARGETS = {
     "meso2": ("2 MESO", ("meso",), 2),
     "dropmeso2": ("2 DROP/MESO", ("drop", "meso"), 2),
     "dropmeso3": ("3 DROP/MESO", ("drop", "meso"), 3),
+    "pick": ("PICK 3 LINES", (), 3),          # the three lines chosen in the dialog (LINE_TYPES)
 }
 # targets from older versions: name -> (new name, lines also need a CP gain)
 OLD_TARGETS = {"drop1cp": ("drop1", True), "drop2cp": ("drop2", True), "meso1cp": ("meso1", True)}
 ORDER = list(TARGETS)
+
+# Line types for "PICK 3 LINES": key -> (short label, dropdown label)
+LINE_TYPES = {
+    "any": ("ANY", "Any line"),
+    "att": ("ATT", "ATT %"),
+    "matt": ("MATT", "Magic ATT %"),
+    "boss": ("BOSS", "Boss Damage %"),
+    "ied": ("IED", "Ignore DEF %"),
+    "dmg": ("DMG", "Damage %"),
+    "anystat": ("STAT", "Any stat % (STR/DEX/INT/LUK/All Stats)"),
+    "str": ("STR", "STR %"),
+    "dex": ("DEX", "DEX %"),
+    "int": ("INT", "INT %"),
+    "luk": ("LUK", "LUK %"),
+    "allstat": ("ALL", "All Stats %"),
+    "hp": ("HP", "Max HP %"),
+    "critdmg": ("CDMG", "Critical Damage %"),
+    "cd": ("CD", "Skill Cooldown"),
+    "drop": ("DROP", "Item Drop Rate"),
+    "meso": ("MESO", "Mesos Obtained"),
+}
+PRESETS = {
+    "Emblem / weapon: 3 ATT": ["att", "att", "att"],
+    "Emblem / weapon: 3 Magic ATT": ["matt", "matt", "matt"],
+    "Secondary: ATT / BOSS / ATT": ["att", "boss", "att"],
+    "Secondary: Magic ATT / BOSS / Magic ATT": ["matt", "boss", "matt"],
+    "Weapon: ATT / ATT / BOSS": ["att", "att", "boss"],
+    "Weapon: ATT / ATT / IED": ["att", "att", "ied"],
+    "Accessory: 1 Drop + 2 stat": ["drop", "anystat", "anystat"],
+}
 
 _ocr = None
 
@@ -79,8 +110,75 @@ def kind(text):
     return None
 
 
-def check(target, texts):
+def line_types(text):
+    """Every LINE_TYPES key one potential line counts as (a line can be several,
+    e.g. "All Stats: +9%" is both allstat and anystat)."""
+    low = text.lower()
+    t = re.sub(r"[^a-z]", "", low.replace("0", "o"))
+    pct = "%" in text
+    out = {"any"}
+    k = kind(text)
+    if k:
+        out.add(k)
+    if "cooldown" in t:
+        out.add("cd")
+    if "chance" in t:                   # "5% chance to ignore 20% damage" etc: none of the below
+        return out
+    if "boss" in t and pct:
+        out.add("boss")
+    elif "ignore" in t and pct:
+        out.add("ied")
+    elif "crit" in t and "dam" in t and pct:
+        out.add("critdmg")
+    elif "magic" in t and ("att" in t or "atk" in t) and pct:
+        out.add("matt")
+    elif ("att" in t or "atk" in t) and pct and "magic" not in t:
+        out.add("att")
+    elif "damage" in t and pct:
+        out.add("dmg")
+    elif "allstat" in t and pct:
+        out |= {"allstat", "anystat"}
+    elif ("maxhp" in t or t.startswith("hp")) and pct:
+        out.add("hp")
+    elif pct:
+        for stat in ("str", "dex", "int", "luk"):
+            if re.match(rf"^\W*{stat}\b", low):
+                out |= {stat, "anystat"}
+    return out
+
+
+def check_pick(pick, texts, ordered=False):
+    """Do the lines match the three picked types? Any order unless ordered.
+    -> (met, how many picked lines matched at best)."""
+    from itertools import permutations
+    types = [line_types(t) for t in texts]
+    if len(types) < len(pick):
+        types += [set()] * (len(pick) - len(types))
+    orders = [tuple(range(len(types)))] if ordered else permutations(range(len(types)), len(pick))
+    best = 0
+    for order in orders:
+        hit = sum(want in types[i] for want, i in zip(pick, order))
+        best = max(best, hit)
+        if hit == len(pick):
+            return True, hit
+    return False, best
+
+
+def pick_label(pick):
+    return "/".join(LINE_TYPES.get(k, ("?",))[0] for k in pick)
+
+
+def target_label(target, pick=None):
+    if target == "pick":
+        return pick_label(pick or [])
+    return TARGETS[target][0]
+
+
+def check(target, texts, pick=None, ordered=False):
     """-> (met, count, kinds of each line)."""
+    if target == "pick":
+        met, hit = check_pick(pick or ["any"] * 3, texts, ordered)
+        return met, hit, [sorted(line_types(t) - {"any"}) for t in texts]
     _, wanted, need = TARGETS[target]
     kinds = [kind(t) for t in texts]
     count = sum(k in wanted for k in kinds)

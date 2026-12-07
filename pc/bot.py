@@ -70,6 +70,8 @@ DEFAULTS = {
     "stop_on_cp": True,          # stop on a Combat Power gain
     "line_target": "off",        # or on cube lines: off | drop1 | drop2 | meso2 | dropmeso2 | ... (lines.py)
     "lines_need_cp": False,      # the line target only counts together with a CP gain
+    "line_pick": ["att", "att", "att"],  # line_target "pick": the three lines wanted (lines.LINE_TYPES)
+    "line_ordered": False,       # ...in exactly that order
     "cost_x1": 3_000_000,        # mesos per Reset x1 (for the spent tracker)
     "cost_x3": 9_000_000,        # mesos per Reset x3
     "delay_before_reset_click": 0.5,  # extra wait after the results show, before clicking Reset
@@ -304,7 +306,7 @@ class Bot:
             time.sleep(random.uniform(0.04, 0.08))
         self.pico.click()
 
-    def found_lines(self, frame, det, target, texts, results):
+    def found_lines(self, frame, det, target, texts, results, pick=None):
         """The AFTER lines hit the target: pick AFTER (click its result) and stop."""
         cfg, st = self.cfg, self.st
         self.click(*box_point(det.boxes[-1]))
@@ -312,7 +314,7 @@ class Bot:
         save_debug(frame, det, "lines")
         with st.lock:
             n = st.run_resets
-        label = lines.TARGETS[target][0]
+        label = lines.target_label(target, pick)
         msg = f"TARGET {label} - clicked AFTER after {n} resets: " + " | ".join(texts)
         log_result(det, f"target {label}", fmt_result(results[-1]), texts, n)
         print(msg)
@@ -493,17 +495,18 @@ class Bot:
 
             with st.lock:
                 target, stop_cp, need_cp = st.line_target, st.stop_cp, st.lines_need_cp
+                pick, ordered = list(st.line_pick), st.line_ordered
             if target != "off" and det.cube:
                 if not lines.available():
                     self.stop("Cube line target needs: pip install rapidocr-onnxruntime - paused.")
                     continue
                 texts = lines.read_lines(frame, det)
-                met, count, kinds = lines.check(target, texts)
+                met, count, kinds = lines.check(target, texts, pick, ordered)
                 if need_cp and results[-1]["kind"] != "positive":
                     met = False
                 st.set(lines_seen=" | ".join(texts))
                 if met:
-                    self.found_lines(frame, det, target, texts, results)
+                    self.found_lines(frame, det, target, texts, results, pick)
                     prev = None
                     continue
 
@@ -659,7 +662,9 @@ def run_with_monitor(cfg, image=None, with_pico=True):
     state = State(mode=cfg["mode"] if cfg["mode"] in MODES else "auto", max_resets=cfg["max_resets"],
                   limit_on=cfg["max_resets_on"],
                   line_target=cfg["line_target"] if cfg["line_target"] in lines.TARGETS else "off",
-                  stop_cp=cfg["stop_on_cp"], lines_need_cp=cfg["lines_need_cp"], reset_by=cfg["reset_by"])
+                  stop_cp=cfg["stop_on_cp"], lines_need_cp=cfg["lines_need_cp"], reset_by=cfg["reset_by"],
+                  line_pick=[k for k in cfg["line_pick"] if k in lines.LINE_TYPES][:3] or None,
+                  line_ordered=cfg["line_ordered"])
     state.set(message="Press START (or F8) to begin" if pico else "View only - no inputs are sent")
     start_hotkeys(state)
     bot = Bot(cfg, state, source, detector, pico, image)
@@ -703,6 +708,8 @@ def run_with_monitor(cfg, image=None, with_pico=True):
     cfg["line_target"] = state.line_target
     cfg["stop_on_cp"] = state.stop_cp
     cfg["lines_need_cp"] = state.lines_need_cp
+    cfg["line_pick"] = state.line_pick
+    cfg["line_ordered"] = state.line_ordered
     cfg["reset_by"] = state.reset_by
     save_config(cfg)
     if state.resets:

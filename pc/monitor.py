@@ -35,7 +35,8 @@ class State:
     """Everything shared between the bot thread and the monitor window."""
 
     def __init__(self, mode="auto", running=False, max_resets=200, limit_on=True,
-                 line_target="off", stop_cp=True, lines_need_cp=False, reset_by="keys"):
+                 line_target="off", stop_cp=True, lines_need_cp=False, reset_by="keys",
+                 line_pick=None, line_ordered=False):
         self.lock = threading.Lock()
         self.frame = None
         self.det = None
@@ -51,6 +52,8 @@ class State:
         self.line_target = line_target  # cube lines to stop on (see lines.TARGETS)
         self.stop_cp = stop_cp        # stop on a Combat Power gain
         self.lines_need_cp = lines_need_cp  # the line target only counts together with a CP gain
+        self.line_pick = list(line_pick or ["att", "att", "att"])  # for line_target "pick"
+        self.line_ordered = line_ordered    # picked lines must be in that order
         self.lines_seen = ""          # last AFTER lines read, for the info line
         self.reset_by = reset_by      # "keys" (Space + Enter) or "click" (mouse on Reset)
         self.n_x1 = self.n_x3 = 0     # total resets by button
@@ -83,7 +86,7 @@ class State:
         import lines
         with self.lock:
             self.line_target = lines.ORDER[(lines.ORDER.index(self.line_target) + 1) % len(lines.ORDER)]
-            self.message = f"Line target: {lines.TARGETS[self.line_target][0]}"
+            self.message = f"Line target: {lines.target_label(self.line_target, self.line_pick)}"
 
     def toggle_reset_by(self):
         with self.lock:
@@ -215,6 +218,7 @@ class Monitor:
         self.can_act = can_act
         self.on_pick_window = on_pick_window   # opens the window list (runs in pump, not in a click)
         self.pick_requested = False
+        self.lines_requested = False
         self.buttons = []  # (x0, y0, x1, y1, action)
         self.artwork, self.reference = load_artwork()
         self.set_viewport(*DEFAULT_SIZE)
@@ -269,6 +273,23 @@ class Monitor:
                 action()
                 break
 
+    def pick_lines(self):
+        """The line target dialog (runs in pump, not inside a mouse click)."""
+        import lines
+        from line_picker import pick_lines
+        st = self.state
+        with st.lock:
+            cur = st.line_target, list(st.line_pick), st.line_ordered
+        try:
+            got = pick_lines(*cur)
+        except Exception as e:
+            st.set(message=f"Couldn't open the line picker: {e}")
+            return
+        if got:
+            target, pick, ordered = got
+            st.set(line_target=target, line_pick=pick, line_ordered=ordered,
+                   message=f"Line target: {lines.target_label(target, pick)}")
+
     def _set_mode(self, m):
         self.state.set(mode=m, message=f"Mode: {m.upper()}")
 
@@ -280,6 +301,9 @@ class Monitor:
             self.pick_requested = False
             if self.on_pick_window:
                 self.on_pick_window()
+        if self.lines_requested:
+            self.lines_requested = False
+            self.pick_lines()
         if key in (ord("q"), 27):
             self.state.set(quit=True)
         elif key == ord(" ") and self.can_act:
@@ -313,6 +337,7 @@ class Monitor:
             spent_run, spent_total, n_x1, n_x3 = st.spent_run, st.spent_total, st.n_x1, st.n_x3
             line_target, lines_seen = st.line_target, st.lines_seen
             stop_cp, need_cp = st.stop_cp, st.lines_need_cp
+            line_pick, line_ordered = list(st.line_pick), st.line_ordered
             reset_by = st.reset_by
 
         img = None
@@ -433,15 +458,18 @@ class Monitor:
         label(3, "Stop when")
         x = button(C, 3, "CP GAIN", stop_cp, st.toggle_stop_cp, 92)
         text(x + 4, 149, "or", DIM)
-        x = button(x + 28, 3, "LINES: " + lines.TARGETS[line_target][0], line_target != "off",
-                   st.cycle_target, 170)
+        x = button(x + 28, 3, "LINES: " + lines.target_label(line_target, line_pick), line_target != "off",
+                   lambda: setattr(self, "lines_requested", True), 200)
         if line_target != "off":
             button(x, 3, "+ CP GAIN" if need_cp else "LINES ALONE", need_cp, st.toggle_need_cp, 120)
 
         # Plain-English summary of the stop rule
-        tgt = lines.TARGETS[line_target][0].lower()
         rules = []
-        if line_target != "off":
+        if line_target == "pick":
+            how = " in that order" if line_ordered else ""
+            rules.append(f"lines {lines.pick_label(line_pick)}{how}" + (" together with a CP gain" if need_cp else ""))
+        elif line_target != "off":
+            tgt = lines.TARGETS[line_target][0].lower()
             n = lines.TARGETS[line_target][2]
             rules.append(f"{tgt} line{'s' if n > 1 else ''}" + (" together with a CP gain" if need_cp else ""))
         if stop_cp:
