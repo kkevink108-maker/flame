@@ -1,5 +1,6 @@
 """Double-click menu for FlameBot (used when it's started without a command)."""
 import tkinter as tk
+import sys
 import traceback
 from tkinter import messagebox
 
@@ -86,7 +87,9 @@ def main(load_config, commands):
                 show_error(str(e.code))
         except Exception as e:
             traceback.print_exc()
-            show_error(f"{e}\n\n(details in the console window)")
+            where = "bot.log in the bot folder" if getattr(sys.stdout, "name", "") .endswith("bot.log") \
+                else "the console window"
+            show_error(f"{e}\n\n(details in {where})")
         finally:
             try:
                 import cv2

@@ -918,7 +918,25 @@ COMMANDS = {"run": cmd_run, "monitor": cmd_monitor, "test-pico": cmd_test_pico, 
             "calibrate": cmd_calibrate, "reset-calibration": cmd_reset_calibration, "selftest": cmd_selftest}
 
 
+def log_to_file():
+    """Started with pythonw (no console window): send everything that would have been
+    printed, errors included, to bot.log next to the bot."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        path = os.path.join(DATA_DIR, "bot.log")
+        if os.path.exists(path) and os.path.getsize(path) > 2_000_000:   # keep it small
+            os.replace(path, path + ".old")
+        f = open(path, "a", encoding="utf-8", buffering=1)
+        f.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
+        sys.stdout = sys.stdout or f
+        sys.stderr = sys.stderr or f
+    except OSError:
+        pass
+
+
 def main():
+    log_to_file()
     from region_picker import make_dpi_aware
     make_dpi_aware()
     if len(sys.argv) == 1:          # double-clicked: show the menu
