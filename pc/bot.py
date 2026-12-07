@@ -294,6 +294,9 @@ class Bot:
         self.rolls_left = cfg.get("roll_log", 0)   # rolls still to record in rolls/
         self.roll_dir = None
         self.roll_n = 0
+        self.roll_rows = []      # rows not written yet (rolls.csv open in Excel)
+        self.roll_locked_said = False
+        self.roll_errors = 0
 
     def click(self, x, y):
         """Glide to a frame pixel (if not already there), click, and leave the mouse there."""
@@ -335,23 +338,36 @@ class Bot:
             cv2.imwrite(os.path.join(self.roll_dir, f"roll_{n:03d}.png"), pic)
             types = [",".join(sorted(lines.line_types(t) - {"any"})) or "-" for t in texts or []]
             path = os.path.join(self.roll_dir, "rolls.csv")
-            new = not os.path.exists(path)
-            with open(path, "a", newline="", encoding="utf-8-sig") as f:
-                w = csv.writer(f)
-                if new:
-                    w.writerow(["roll", "time", "window", "numbers", "raw text read", "lines",
-                                "counted as", "target", "lines target met", "cp gain", "picture"])
-                cp_up = any(r["kind"] == "positive" for r in results)
-                w.writerow([n, time.strftime("%H:%M:%S"), "cube" if det.cube else "flame",
-                            " | ".join(fmt_result(r) for r in results), " | ".join(raw),
-                            " | ".join(texts or []), " | ".join(types),
-                            lines.target_label(target, pick) + (" (in order)" if ordered and target == "pick" else ""),
-                            "yes" if met else "no", "yes" if cp_up else "no", f"roll_{n:03d}.png"])
+            cp_up = any(r["kind"] == "positive" for r in results)
+            self.roll_rows.append([n, time.strftime("%H:%M:%S"), "cube" if det.cube else "flame",
+                                   " | ".join(fmt_result(r) for r in results), " | ".join(raw),
+                                   " | ".join(texts or []), " | ".join(types),
+                                   lines.target_label(target, pick)
+                                   + (" (in order)" if ordered and target == "pick" else ""),
+                                   "yes" if met else "no", "yes" if cp_up else "no", f"roll_{n:03d}.png"])
+            try:
+                new = not os.path.exists(path)
+                with open(path, "a", newline="", encoding="utf-8-sig") as f:
+                    w = csv.writer(f)
+                    if new:
+                        w.writerow(["roll", "time", "window", "numbers", "raw text read", "lines",
+                                    "counted as", "target", "lines target met", "cp gain", "picture"])
+                    w.writerows(self.roll_rows)
+                self.roll_rows = []
+            except PermissionError:
+                # rolls.csv is open in Excel: keep the rows and write them once it's closed
+                if not self.roll_locked_said:
+                    print("Roll log: rolls.csv is open in Excel - close it, the rows are kept until then")
+                    self.roll_locked_said = True
             if self.rolls_left == 0:
-                print(f"Recorded {n} rolls in {self.roll_dir}")
+                print(f"Recorded {n} rolls in {self.roll_dir}"
+                      + (" (close rolls.csv in Excel so the last rows can be written)" if self.roll_rows else ""))
         except Exception as e:
             print(f"Roll log: {e}")
-            self.rolls_left = 0
+            self.roll_errors += 1
+            if self.roll_errors >= 5:
+                print("Roll log: stopped after 5 errors")
+                self.rolls_left = 0
 
     def found_lines(self, frame, det, target, texts, results, pick=None):
         """The AFTER lines hit the target: pick AFTER (click its result) and stop."""
