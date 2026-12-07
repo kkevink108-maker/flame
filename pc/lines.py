@@ -92,8 +92,10 @@ def read_lines(frame, det, which=-1):
     global last_raw
     last_raw = [r[1] for r in sorted(res or [], key=lambda r: r[0][0][1])]   # as read (roll log)
     texts = [tidy(t) for t in _rows(res or [])]
-    # Every real line has a number in it; drop specks/icons the reader picked up ("D", "0").
-    return [t for t in texts if len(t) >= 4 and any(c.isdigit() for c in t)]
+    # Drop specks/icons the reader picked up ("D", "U", "0"). A real line has a number
+    # or real words (some are cut off without one: "HP Recovery Items and Skills..").
+    return [t for t in texts
+            if len(t) >= 4 and (any(c.isdigit() for c in t) or sum(c.isalpha() for c in t) >= 6)]
 
 
 def _rows(res):
