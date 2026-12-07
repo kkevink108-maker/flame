@@ -79,7 +79,7 @@ DEFAULTS = {
     "wiggle_every": [5, 15],     # move to a new spot on the Reset button every 5-15 resets
     "delay_after_reset_click": 0.42,  # Space/click -> first Enter
     "delay_between_enters": 0.28,
-    "delay_after_enters": 1.5,   # time for the new results to appear
+    "delay_after_enters": 0.6,   # then it watches for the new results itself (two equal reads)
     "stable_gap": 0.2,           # two reads this far apart must agree
     "change_timeout": 4.0,       # results must change within this after a reset, else retry
     "max_retries": 6,            # reset retries in a row (numbers not changing) before pausing
