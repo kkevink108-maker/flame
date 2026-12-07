@@ -88,7 +88,9 @@ def read_lines(frame, det, which=-1):
     big = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
     res, _ = _engine()(big)
     res = sorted(res or [], key=lambda r: r[0][0][1])     # by the top edge of each line
-    return [tidy(r[1]) for r in res]
+    texts = [tidy(r[1]) for r in res]
+    # Every real line has a number in it; drop specks/icons the reader picked up ("D", "0").
+    return [t for t in texts if len(t) >= 4 and any(c.isdigit() for c in t)]
 
 
 def tidy(text):
@@ -108,6 +110,11 @@ def kind(text):
     if "meso" in t or "obtained" in t or "btained" in t:
         return "meso"
     return None
+
+
+def _attack(t):
+    """'Attack Power' / 'ATT', also as the reader sometimes misspells it ('Atack', 'P0wer')."""
+    return any(w in t for w in ("att", "atk", "atack", "atac", "power"))
 
 
 def line_types(text):
@@ -130,9 +137,9 @@ def line_types(text):
         out.add("ied")
     elif "crit" in t and "dam" in t and pct:
         out.add("critdmg")
-    elif "magic" in t and ("att" in t or "atk" in t) and pct:
+    elif "magic" in t and _attack(t) and pct:
         out.add("matt")
-    elif ("att" in t or "atk" in t) and pct and "magic" not in t:
+    elif _attack(t) and pct:
         out.add("att")
     elif "damage" in t and pct:
         out.add("dmg")
