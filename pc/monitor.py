@@ -3,15 +3,23 @@
 Boxes:  green = positive, red = negative, grey = zero/empty, yellow = can't read.
 Buttons: blue = found, orange = the one it will press next, dark red X = not available.
 """
+from pathlib import Path
 import threading
 
 import cv2
 import numpy as np
 
-WIN = "Flame bot - live monitor"
-BAR_H = 296
-MIN_W = 800
-MAX_W, MAX_H = 1000, 520
+from paths import DATA_DIR, RESOURCE_DIR
+
+WIN = "Flame - Combat Power Reset"
+WIDTH, HEIGHT = 1440, 772
+DEFAULT_SIZE = (1200, round(1200 * HEIGHT / WIDTH))
+CAPTURE = (451, 36, 538, 373)
+PANEL = (308, 424, 824, 294)
+WHITE = (247, 230, 251)
+DIM = (200, 167, 203)
+PINK = (187, 113, 255)
+FONT = cv2.FONT_HERSHEY_SIMPLEX
 MODES = ["auto", "x1", "x3"]
 
 COLORS = {
@@ -138,6 +146,69 @@ def fmt_result(r):
     return f"{r['sign'] or ''}{r['value']:,}"
 
 
+def rounded(image, box, radius, fill, border=None, thickness=1):
+    x, y, w, h = box
+    if border is not None:
+        rounded(image, box, radius, border)
+        x, y = x + thickness, y + thickness
+        w, h = w - 2 * thickness, h - 2 * thickness
+        radius -= thickness
+    right, bottom = x + w - 1, y + h - 1
+    cv2.rectangle(image, (x + radius, y), (right - radius, bottom), fill, -1)
+    cv2.rectangle(image, (x, y + radius), (right, bottom - radius), fill, -1)
+    for cx in (x + radius, right - radius):
+        for cy in (y + radius, bottom - radius):
+            cv2.circle(image, (cx, cy), radius, fill, -1, cv2.LINE_AA)
+
+
+def write(image, text, x, baseline, color=WHITE, scale=0.48, *, center=False, max_width=None):
+    thickness = 2 if scale >= 0.64 else 1
+    width = cv2.getTextSize(text, FONT, scale, thickness)[0][0]
+    if max_width is not None and width > max_width:
+        while text and cv2.getTextSize(text + "...", FONT, scale, thickness)[0][0] > max_width:
+            text = text[:-1]
+        text += "..."
+        width = cv2.getTextSize(text, FONT, scale, thickness)[0][0]
+    cv2.putText(image, text, (x - width // 2 if center else x, baseline), FONT, scale, color, thickness, cv2.LINE_AA)
+
+
+def load_artwork():
+    for folder in dict.fromkeys((DATA_DIR, RESOURCE_DIR)):
+        for name in ("flame-reference", "flame-theme"):
+            for extension in ("png", "webp", "jpg", "jpeg"):
+                path = Path(folder) / f"{name}.{extension}"
+                try:
+                    data = path.read_bytes()
+                except OSError:
+                    continue
+                art = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR) if data else None
+                if art is None:
+                    continue
+                height, width = art.shape[:2]
+                if name == "flame-reference":
+                    # The pink reference includes a title bar above the application canvas.
+                    if height / width > 0.55:
+                        art = art[round(width * 44 / 1672):]
+                return art, name == "flame-reference"
+    return None, False
+
+
+def make_backdrop(art, reference, width, height):
+    if art is not None:
+        source_h, source_w = art.shape[:2]
+        scale = max(width / source_w, height / source_h)
+        size = (width, height) if reference else (round(source_w * scale), round(source_h * scale))
+        interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+        resized = cv2.resize(art, size, interpolation=interpolation)
+        left = (resized.shape[1] - width) // 2
+        top = (resized.shape[0] - height) // 2
+        return resized[top:top + height, left:left + width].copy()
+
+    y, x = np.ogrid[:height, :width]
+    glow = np.exp(-((x / width - 0.5) / 0.375) ** 2 - ((y / height - 0.52) / 0.52) ** 2)
+    return (np.array([36, 15, 31]) + glow[:, :, None] * np.array([49, 20, 73])).astype(np.uint8)
+
+
 class Monitor:
     def __init__(self, state, can_act=True, on_pick_window=None):
         self.state = state
@@ -145,8 +216,49 @@ class Monitor:
         self.on_pick_window = on_pick_window   # opens the window list (runs in pump, not in a click)
         self.pick_requested = False
         self.buttons = []  # (x0, y0, x1, y1, action)
-        cv2.namedWindow(WIN, cv2.WINDOW_AUTOSIZE)
+        self.artwork, self.reference = load_artwork()
+        self.set_viewport(*DEFAULT_SIZE)
+        cv2.namedWindow(WIN, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)
+        cv2.resizeWindow(WIN, *DEFAULT_SIZE)
         cv2.setMouseCallback(WIN, self._on_mouse)
+
+    def pixel(self, x, y):
+        return round(x * self.scale_x), round(y * self.scale_y)
+
+    def pixel_box(self, box):
+        x, y, w, h = box
+        left, top = self.pixel(x, y)
+        right, bottom = self.pixel(x + w, y + h)
+        return left, top, right - left, bottom - top
+
+    def surface(self, image, box, radius, fill, border=None, thickness=1):
+        rounded(image, self.pixel_box(box), max(2, round(radius * self.ui_scale)),
+                fill, border, max(1, round(thickness * self.ui_scale)))
+
+    def text(self, image, text, x, y, color=WHITE, scale=0.48, *, center=False, max_width=None):
+        x, y = self.pixel(x, y)
+        width = round(max_width * self.scale_x) if max_width is not None else None
+        write(image, text, x, y, color, scale * self.ui_scale, center=center, max_width=width)
+
+    def set_viewport(self, width, height):
+        self.viewport = width, height
+        self.scale_x, self.scale_y = width / WIDTH, height / HEIGHT
+        self.ui_scale = min(self.scale_x, self.scale_y)
+        self.backdrop = make_backdrop(self.artwork, self.reference, width, height)
+        _, _, w, h = self.pixel_box(CAPTURE)
+        self.capture_mask = np.zeros((h, w), np.uint8)
+        inset = max(1, round(3 * self.ui_scale))
+        rounded(self.capture_mask, (inset, inset, w - 2 * inset, h - 2 * inset),
+                max(2, round(8 * self.ui_scale)), 255)
+        self.surface(self.backdrop, CAPTURE, 12, (25, 18, 27), PINK, 3)
+        self.surface(self.backdrop, PANEL, 20, (53, 28, 61), PINK, 2)
+        px, py, panel_width, _ = PANEL
+        cv2.line(self.backdrop, self.pixel(px + 22, py + 54), self.pixel(px + panel_width - 22, py + 54),
+                 (102, 61, 116), 1, cv2.LINE_AA)
+        self.surface(self.backdrop, (px + 22, py + 166, panel_width - 44, 89), 10,
+                     (45, 23, 51), (116, 69, 131))
+        if not self.reference:
+            self.text(self.backdrop, "FLAME   /   LIVE CAPTURE", CAPTURE[0] + 12, 30, WHITE, 0.57)
 
     # ------------------------------------------------------------ input
     def _on_mouse(self, event, x, y, flags, param):
@@ -155,6 +267,7 @@ class Monitor:
         for x0, y0, x1, y1, action in self.buttons:
             if x0 <= x <= x1 and y0 <= y <= y1:
                 action()
+                break
 
     def _set_mode(self, m):
         self.state.set(mode=m, message=f"Mode: {m.upper()}")
@@ -180,6 +293,10 @@ class Monitor:
                 self.state.set(quit=True)
             rect = cv2.getWindowImageRect(WIN)
             self.state.set(exclude=rect if rect[2] > 0 else None)
+            size = rect[2:]
+            # Ignore transient dimensions during creation or minimization.
+            if size != self.viewport and size[0] >= 320 and size[1] >= 170:
+                self.set_viewport(*size)
         except cv2.error:
             pass
         return not self.state.quit
@@ -198,9 +315,8 @@ class Monitor:
             stop_cp, need_cp = st.stop_cp, st.lines_need_cp
             reset_by = st.reset_by
 
-        if frame is None:
-            view = np.zeros((200, MIN_W, 3), np.uint8)
-        else:
+        img = None
+        if frame is not None:
             img = frame.copy()
             region = None
             if det is not None:
@@ -233,60 +349,71 @@ class Monitor:
             if region:
                 x, y, w, h = region
                 x0, y0 = max(0, x), max(0, y)
-                img = img[y0:y + h, x0:x + w]
-            k = min(MAX_W / img.shape[1], MAX_H / img.shape[0])
-            if region and k > 1.6:
-                k = 1.6
-            view = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_LINEAR)
-            if view.shape[1] < MIN_W:
-                view = cv2.copyMakeBorder(view, 0, 0, 0, MIN_W - view.shape[1], cv2.BORDER_CONSTANT, value=(20, 20, 20))
+                crop = img[y0:max(y0, y + h), x0:max(x0, x + w)]
+                if crop.size:
+                    img = crop
 
-        bar = np.full((BAR_H, view.shape[1], 3), 32, np.uint8)
+        canvas = self.backdrop.copy()
+        x, y, w, h = self.pixel_box(CAPTURE)
+        inset = max(1, round(4 * self.ui_scale))
+        if img is None:
+            left, top, width, height = CAPTURE
+            self.text(canvas, "Waiting for capture", left + width // 2, top + height // 2 + 5,
+                      DIM, center=True)
+        else:
+            height, width = img.shape[:2]
+            scale = min((w - inset * 2) / width, (h - inset * 2) / height)
+            size = (max(1, round(width * scale)), max(1, round(height * scale)))
+            view = cv2.resize(img, size, interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC)
+            left = x + (w - size[0]) // 2
+            top = y + (h - size[1]) // 2
+            target = canvas[top:top + size[1], left:left + size[0]]
+            mask = self.capture_mask[top - y:top - y + size[1], left - x:left - x + size[0]]
+            cv2.copyTo(view, mask, target)
+
         self.buttons = []
-        oy = view.shape[0]
-        W = bar.shape[1]
-        FONT = cv2.FONT_HERSHEY_SIMPLEX
-        GREEN, GREY, WHITE, DIM = (70, 140, 60), (66, 66, 66), (255, 255, 255), (165, 165, 165)
+        px, py, W, _ = PANEL
 
-        def tw(s, scale=0.5):
-            return cv2.getTextSize(s, FONT, scale, 1)[0][0]
+        def button(x, row, label, active, action, w, primary=False):
+            y = py + (14, 62, 96, 130)[row]
+            h = 35 if row == 0 else 28
+            box = (px + x, y, w, h)
+            if active or primary:
+                self.surface(canvas, (box[0] - 2, y - 2, w + 4, h + 4), 10, (112, 45, 147))
+                self.surface(canvas, box, 8, (141, 55, 187), PINK)
+            else:
+                self.surface(canvas, box, 8, (76, 44, 88), (118, 76, 133))
+            self.text(canvas, label, box[0] + w // 2, y + h // 2 + 5, WHITE, center=True)
+            left, top, width, height = self.pixel_box(box)
+            self.buttons.append((left, top, left + width - 1, top + height - 1, action))
+            return x + w + 7
 
-        def button(x, row, label, active, action, w=None):
-            w = w or tw(label) + 22
-            y0 = 8 + row * 40
-            y1 = y0 + 30
-            cv2.rectangle(bar, (x, y0), (x + w, y1), GREEN if active else GREY, -1)
-            cv2.rectangle(bar, (x, y0), (x + w, y1), (120, 120, 120), 1)
-            cv2.putText(bar, label, (x + (w - tw(label)) // 2, y0 + 20), FONT, 0.5, WHITE, 1, cv2.LINE_AA)
-            self.buttons.append((x, oy + y0, x + w, oy + y1, action))
-            return x + w + 6
-
-        def text(x, y, s, color=(205, 205, 205), scale=0.5):
-            cv2.putText(bar, s, (x, y), FONT, scale, color, 1, cv2.LINE_AA)
+        def text(x, y, s, color=WHITE, scale=0.48, max_width=None):
+            self.text(canvas, s, px + x, py + y, color, scale, max_width=max_width)
 
         def label(row, s):
-            text(14, 8 + row * 40 + 20, s, DIM)
+            text(29, (38, 81, 115, 149)[row], s, DIM)
 
-        C = 120                      # where the controls start, after the row labels
+        C = 158
 
         # Row 0: start / pause, state, window, quit
         state_txt = "RUNNING" if running else ("VIEW ONLY" if not self.can_act else "PAUSED")
-        x = 14
+        x = 22
         if self.can_act:
-            x = button(x, 0, "PAUSE" if running else "START", running, st.toggle_running, 92)
+            x = button(x, 0, "PAUSE" if running else "START", running, st.toggle_running, 120, primary=True)
         count = f"{run_resets} / {max_resets} resets" if limit_on else f"{run_resets} resets (no limit)"
-        text(x + 10, 28, f"{state_txt}  -  {count}", (120, 230, 120) if running else WHITE, 0.55)
-        x = W - 14 - 64
-        button(x, 0, "QUIT", False, lambda: st.set(quit=True), 64)
+        text(x + 9, 38, f"{state_txt}  /  {count}", PINK if running else WHITE, 0.57, W - x - 225)
+        x = W - 22 - 74
+        button(x, 0, "QUIT", False, lambda: st.set(quit=True), 74)
         if self.on_pick_window:
-            button(x - 6 - 100, 0, "WINDOW...", False, lambda: setattr(self, "pick_requested", True), 100)
+            button(x - 9 - 104, 0, "WINDOW...", False, lambda: setattr(self, "pick_requested", True), 104)
 
         # Row 1: how to reset
         label(1, "Reset")
         x = C
         for m, lab in (("auto", "AUTO"), ("x1", "x1"), ("x3", "x3")):
             x = button(x, 1, lab, mode == m, lambda m=m: self._set_mode(m), 54)
-        text(x + 8, 68, "using", DIM)
+        text(x + 8, 81, "using", DIM)
         button(x + 58, 1, "SPACE + ENTER" if reset_by == "keys" else "MOUSE CLICK", True, st.toggle_reset_by, 140)
 
         # Row 2: max resets
@@ -295,8 +422,8 @@ class Monitor:
         for lab, d in (("-100", -100), ("-10", -10), ("-1", -1)):
             x = button(x, 2, lab, False, lambda d=d: st.change_max(d), 50)
         num = str(max_resets) if limit_on else "-"
-        text(x + (70 - tw(num, 0.6)) // 2, 109, num, WHITE if limit_on else DIM, 0.6)
-        x += 70
+        self.text(canvas, num, px + x + 45, py + 115, WHITE if limit_on else DIM, 0.58, center=True, max_width=86)
+        x += 90
         for lab, d in (("+1", 1), ("+10", 10), ("+100", 100)):
             x = button(x, 2, lab, False, lambda d=d: st.change_max(d), 50)
         button(x + 6, 2, "LIMIT ON" if limit_on else "NO LIMIT", limit_on, st.toggle_limit, 96)
@@ -305,7 +432,7 @@ class Monitor:
         import lines
         label(3, "Stop when")
         x = button(C, 3, "CP GAIN", stop_cp, st.toggle_stop_cp, 92)
-        text(x + 4, 148, "or", DIM)
+        text(x + 4, 149, "or", DIM)
         x = button(x + 28, 3, "LINES: " + lines.TARGETS[line_target][0], line_target != "off",
                    st.cycle_target, 170)
         if line_target != "off":
@@ -319,20 +446,21 @@ class Monitor:
             rules.append(f"{tgt} line{'s' if n > 1 else ''}" + (" together with a CP gain" if need_cp else ""))
         if stop_cp:
             rules.insert(0, "a CP gain")
-        rule = " OR ".join(rules) if rules else "nothing - only Max resets will stop it"
-        text(14, 186, f"Stops on: {rule}" + ("   (lines are read on the cube window only)"
-                                              if line_target != "off" else ""), (120, 220, 255))
-        cv2.line(bar, (14, 196), (W - 14, 196), (70, 70, 70), 1)
-
-        # Info
-        text(14, 218, f"Status: {status}"[:110])
-        text(14, 240, message[:110], (0, 220, 255))
+        rule = " OR ".join(rules) if rules else ("the reset limit" if limit_on else "manual pause")
+        text(36, 188, f"Stops on: {rule}" + ("  (cube window only)" if line_target != "off" else ""),
+             PINK, max_width=W - 72)
+        text(36, 208, f"Status: {status}", max_width=W - 72)
+        text(36, 228, message, (142, 220, 255), max_width=W - 72)
         if line_target != "off":
-            text(14, 262, f"AFTER lines: {lines_seen or '-'}"[:110], DIM)
+            text(36, 248, f"AFTER lines: {lines_seen or '-'}", DIM, max_width=W - 72)
         how = {"window": " (direct)", "screen": " (screen grab - keep it uncovered)"}.get(using, "")
-        text(14, 284, f"Spent {spent_run:,} mesos this run, {spent_total:,} total ({n_x3} x3, {n_x1} x1)"
-                      f"   |   {capture_name}{how}"[:118], (130, 130, 130), 0.4)
-        cv2.imshow(WIN, np.vstack([view, bar]))
+        text(28, 271, f"Spent {spent_run:,} mesos this run, {spent_total:,} total ({n_x3} x3, {n_x1} x1)"
+                      f"   |   {capture_name}{how}", DIM, 0.43, W - 56)
+        if limit_on and run_resets > 0:
+            progress = round((W - 56) * min(1, run_resets / max_resets))
+            cv2.line(canvas, self.pixel(px + 28, py + 280), self.pixel(px + 28 + progress, py + 280),
+                     PINK, 2, cv2.LINE_AA)
+        cv2.imshow(WIN, canvas)
 
     def close(self):
         cv2.destroyAllWindows()
