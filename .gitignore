@@ -3,7 +3,6 @@ build/
 out/
 pc/config.json
 pc/debug/
-pc/flame-reference.*
 pc/flame-theme.*
 pc/results.csv
 pc/rolls/
