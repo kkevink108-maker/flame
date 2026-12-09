@@ -695,6 +695,19 @@ def cmd_pick_window(args, cfg):
     print(f"Capturing window: {title}")
 
 
+def cmd_pick_camera(args, cfg):
+    from camera_picker import pick_camera
+    index = pick_camera(cfg.get("obs_camera_index"))
+    if index is None:
+        print("Cancelled, capture not changed.")
+        return
+    cfg["obs_camera_index"] = index
+    cfg["source"] = "obs"
+    cfg["last_found"] = None
+    save_config(cfg)
+    print(f"Capturing OBS Virtual Camera (camera {index})")
+
+
 def cmd_set_region(args, cfg):
     from region_picker import pick_region
     r = pick_region(cfg.get("region"))
@@ -921,7 +934,7 @@ def cmd_selftest(args, cfg):
 
 
 COMMANDS = {"run": cmd_run, "monitor": cmd_monitor, "test-pico": cmd_test_pico, "set-region": cmd_set_region,
-            "pick-window": cmd_pick_window, "discord": cmd_discord,
+            "pick-window": cmd_pick_window, "pick-camera": cmd_pick_camera, "discord": cmd_discord,
             "calibrate": cmd_calibrate, "reset-calibration": cmd_reset_calibration, "selftest": cmd_selftest}
 
 
@@ -964,6 +977,7 @@ def main():
     sub.add_parser("test-pico")
     sub.add_parser("set-region")
     sub.add_parser("pick-window")
+    sub.add_parser("pick-camera")
     sub.add_parser("discord")
     c = sub.add_parser("calibrate")
     c.add_argument("--image", help="calibrate on a screenshot")

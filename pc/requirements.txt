@@ -5,3 +5,4 @@ pyserial
 pynput
 rapidocr-onnxruntime==1.2.3
 pygetwindow
+pygrabber; sys_platform == "win32"

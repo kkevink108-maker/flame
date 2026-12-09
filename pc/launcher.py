@@ -9,6 +9,8 @@ from paths import DATA_DIR
 ACTIONS = [
     ("pick-window", "1.  Capture a window (OBS projector)",
      "Pick the window showing the game PC's screen, e.g. OBS Fullscreen Projector."),
+    ("pick-camera", "     ...or use the OBS Virtual Camera",
+     "Keeps working when the projector is covered. In OBS: Start Virtual Camera first."),
     ("set-region", "     ...or draw a capture region",
      "Place a rectangle over the game PC's screen picture instead."),
     ("monitor", "2.  Monitor (view only)",
@@ -41,6 +43,8 @@ def choose(cfg):
     region = cfg.get("region")
     if cfg.get("source") == "window" and cfg.get("window_title"):
         info = f"Capturing window: {cfg['window_title']}"
+    elif cfg.get("source") == "obs":
+        info = f"Capturing: OBS Virtual Camera (camera {cfg.get('obs_camera_index', 0)})"
     elif cfg.get("source") == "region" and region:
         info = f"Capturing region: {region['width']}x{region['height']} at ({region['left']}, {region['top']})"
     else:
@@ -51,7 +55,7 @@ def choose(cfg):
     tk.Label(root, text=info, fg="#9cdcfe", bg="#1e1e1e", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
 
     for cmd, label, desc in ACTIONS:
-        main = cmd in ("pick-window", "set-region", "monitor", "test-pico", "run")
+        main = cmd in ("pick-window", "pick-camera", "set-region", "monitor", "test-pico", "run")
         b = tk.Button(root, text=label, anchor="w", width=44, command=lambda c=cmd: pick(c),
                       font=("Segoe UI", 11, "bold" if cmd == "run" else "normal"),
                       bg="#2e7d32" if cmd == "run" else ("#333" if main else "#262626"),

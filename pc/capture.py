@@ -144,28 +144,48 @@ class WindowSource:
 class OBSSource:
     """Reads the OBS Virtual Camera (OBS -> Start Virtual Camera).
 
-    The OBS canvas should show the game's full screen: a frame pixel is mapped
-    onto the Pico's screen by proportion.
+    Keeps working when the projector window is covered or minimized. The OBS canvas
+    should show the game PC's full screen: a frame pixel is mapped onto the Pico's
+    screen by proportion.
     """
     proportional = True
 
     def __init__(self, camera_index=0, width=1920, height=1080):
-        import cv2
-        self.cap = cv2.VideoCapture(camera_index)
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-        if not self.cap.isOpened():
-            raise RuntimeError(f"Could not open camera {camera_index} (is OBS Virtual Camera started?)")
+        from camera_picker import open_camera
+        self.open_camera = open_camera
+        self.index, self.size = camera_index, (width, height)
+        self.cap = open_camera(camera_index, width, height)
+        if self.cap is None:
+            raise RuntimeError(f"Could not open camera {camera_index} "
+                               "(in OBS: Controls -> Start Virtual Camera)")
         self.shape = None
+        self.crop, self.crop_checked = None, 0.0
+
+    def _trim(self, frame):
+        """Cut off black bars (OBS adds them when its canvas shape differs from the screen)."""
+        import time
+        now = time.time()
+        if now - self.crop_checked > 2.0:
+            self.crop, self.crop_checked = letterbox(frame), now
+        if self.crop:
+            x0, y0, x1, y1 = self.crop
+            if x1 <= frame.shape[1] and y1 <= frame.shape[0]:
+                frame = frame[y0:y1, x0:x1]
+        self.shape = frame.shape
+        return np.ascontiguousarray(frame)
 
     def grab(self):
-        for _ in range(2):  # drop buffered frames so we see the current picture
-            self.cap.grab()
-        ok, frame = self.cap.read()
-        if not ok:
-            raise RuntimeError("Failed to read frame from OBS Virtual Camera")
-        self.shape = frame.shape
-        return frame
+        for attempt in range(2):
+            if self.cap is not None:
+                for _ in range(2):  # drop buffered frames so we see the current picture
+                    self.cap.grab()
+                ok, frame = self.cap.read()
+                if ok and frame is not None:
+                    return self._trim(frame)
+                self.cap.release()
+            # OBS's virtual camera was stopped/restarted: connect again
+            self.cap = self.open_camera(self.index, *self.size)
+        raise RuntimeError("No picture from the OBS Virtual Camera (in OBS: Start Virtual Camera)")
 
 
 class ImageSource:
